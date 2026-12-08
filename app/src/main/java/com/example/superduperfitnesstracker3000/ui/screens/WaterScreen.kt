@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import com.example.superduperfitnesstracker3000.data.ReminderSettings
 import com.example.superduperfitnesstracker3000.data.UserProfile
 import com.example.superduperfitnesstracker3000.data.WaterEntry
+import com.example.superduperfitnesstracker3000.reminders.BackgroundSettings
 import com.example.superduperfitnesstracker3000.reminders.WaterReminders
 import com.example.superduperfitnesstracker3000.ui.components.ChartPoint
 import com.example.superduperfitnesstracker3000.ui.components.DailyBarChart
@@ -200,12 +201,14 @@ private fun ReminderCard(r: ReminderSettings, onSave: (ReminderSettings) -> Unit
     val blue = Accent.water
     // Re-checked whenever we come back from the system settings screen.
     var exactAllowed by remember { mutableStateOf(WaterReminders.canScheduleExact(context)) }
+    var batteryExempt by remember { mutableStateOf(BackgroundSettings.isIgnoringBatteryOptimizations(context)) }
     LifecycleResumeEffect(Unit) {
         val now = WaterReminders.canScheduleExact(context)
         if (now != exactAllowed) {
             exactAllowed = now
             WaterReminders.schedule(context)
         }
+        batteryExempt = BackgroundSettings.isIgnoringBatteryOptimizations(context)
         onPauseOrDispose { }
     }
 
@@ -261,6 +264,24 @@ private fun ReminderCard(r: ReminderSettings, onSave: (ReminderSettings) -> Unit
                         Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:${context.packageName}"))
                     )
                 }) { Text("Allow exact timing") }
+            }
+            HorizontalDivider()
+            Text("Keep reminders reliable", style = MaterialTheme.typography.labelLarge)
+            Text(
+                "Battery savers can stop the app when you don't open it for a while, and reminders stop with it. " +
+                    "Let it run in the background, then allow autostart / no restrictions in your phone's own settings.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (!batteryExempt) {
+                OutlinedButton(onClick = { BackgroundSettings.requestIgnoreBatteryOptimizations(context) }) {
+                    Text("Allow background use")
+                }
+            } else {
+                Text("✓ Battery optimization is off for this app", style = MaterialTheme.typography.bodySmall, color = blue)
+            }
+            OutlinedButton(onClick = { BackgroundSettings.openManufacturerSettings(context) }) {
+                Text("Open phone's autostart settings")
             }
             TextButton(onClick = onTest) { Text("Send a test notification") }
         }

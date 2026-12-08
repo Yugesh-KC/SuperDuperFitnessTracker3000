@@ -139,8 +139,9 @@ class WaterActionReceiver : BroadcastReceiver() {
             try {
                 when (intent.action) {
                     WaterReminders.ACTION_REMIND -> {
-                        WaterReminders.showReminder(context)
+                        // Schedule the next one first so a failure showing this one can't break the chain.
                         WaterReminders.schedule(context)
+                        runCatching { WaterReminders.showReminder(context) }
                     }
                     WaterReminders.ACTION_ADD_WATER -> {
                         FitnessDatabase.get(context).insertWater(LocalDate.now(), WaterReminders.QUICK_ADD_ML)

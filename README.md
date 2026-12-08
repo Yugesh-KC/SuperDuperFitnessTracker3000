@@ -54,6 +54,7 @@ keyPassword=...
 | `POST_NOTIFICATIONS` | Water reminders |
 | `SCHEDULE_EXACT_ALARM` | Reminders fire on time |
 | `RECEIVE_BOOT_COMPLETED` | Reschedule reminders after a reboot |
+| `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` | Ask to be exempt from battery optimization so reminders keep firing |
 
 ## Project layout
 

@@ -71,6 +71,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         reload()
+        // Re-arm the reminder alarm on every launch in case the system dropped it (e.g. the app was force-stopped).
+        WaterReminders.schedule(getApplication())
     }
 
     /** Reloads everything from the database (called on start and whenever the app returns to the foreground). */
