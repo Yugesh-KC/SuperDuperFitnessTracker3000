@@ -9,6 +9,8 @@ import com.example.superduperfitnesstracker3000.data.AppSettings
 import com.example.superduperfitnesstracker3000.data.ChatMessage
 import com.example.superduperfitnesstracker3000.data.ChatRole
 import com.example.superduperfitnesstracker3000.data.CoachMemory
+import com.example.superduperfitnesstracker3000.data.Exercise
+import com.example.superduperfitnesstracker3000.data.ExerciseSet
 import com.example.superduperfitnesstracker3000.data.FitnessDatabase
 import com.example.superduperfitnesstracker3000.data.FoodEntry
 import com.example.superduperfitnesstracker3000.data.ReminderSettings
@@ -46,6 +48,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val _water = MutableStateFlow<List<WaterEntry>>(emptyList())
     val water = _water.asStateFlow()
 
+    private val _exercises = MutableStateFlow<List<Exercise>>(emptyList())
+    val exercises = _exercises.asStateFlow()
+
+    private val _sets = MutableStateFlow<List<ExerciseSet>>(emptyList())
+    val sets = _sets.asStateFlow()
+
     private val _chat = MutableStateFlow<List<ChatMessage>>(emptyList())
     val chat = _chat.asStateFlow()
 
@@ -82,6 +90,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 _weights.value = db.allWeights()
                 _foods.value = db.allFoods()
                 _water.value = db.allWater()
+                _exercises.value = db.allExercises()
+                _sets.value = db.allSets()
                 _chat.value = db.allChat()
                 _memories.value = db.allMemories()
             }
@@ -163,6 +173,38 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun testReminder() = io { WaterReminders.showReminder(getApplication(), test = true) }
 
+    // ---- Lifts ----
+
+    fun addExercise(name: String) = io {
+        val n = name.trim()
+        if (n.isEmpty()) return@io
+        if (db.insertExercise(n) == -1L) _messages.emit("“$n” already exists")
+        _exercises.value = db.allExercises()
+    }
+
+    fun renameExercise(id: Long, name: String) = io {
+        val n = name.trim()
+        if (n.isEmpty()) return@io
+        if (!db.renameExercise(id, n)) _messages.emit("“$n” already exists")
+        _exercises.value = db.allExercises()
+    }
+
+    fun deleteExercise(id: Long) = io {
+        db.deleteExercise(id)
+        _exercises.value = db.allExercises()
+        _sets.value = db.allSets()
+    }
+
+    fun addSet(exerciseId: Long, date: LocalDate, weightKg: Double, reps: Int) = io {
+        db.insertSet(exerciseId, date, weightKg, reps)
+        _sets.value = db.allSets()
+    }
+
+    fun deleteSet(id: Long) = io {
+        db.deleteSet(id)
+        _sets.value = db.allSets()
+    }
+
     // ---- Coach chat ----
 
     fun sendChat(text: String) {
@@ -237,7 +279,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         return saved.takeIf { it.isNotEmpty() }?.joinToString(", ")
     }
 
-    private fun coachData() = FitnessAi.CoachData(settings.value, _weights.value, _foods.value, _water.value, _memories.value)
+    private fun coachData() = FitnessAi.CoachData(settings.value, _weights.value, _foods.value, _water.value, _memories.value, _exercises.value, _sets.value)
 
     fun clearChat() = io {
         db.clearChat()

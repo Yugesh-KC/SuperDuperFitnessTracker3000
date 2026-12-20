@@ -1,14 +1,15 @@
 # Super Duper Fitness Tracker 3000
 
-An Android app for tracking weight, food, and water, with a Gemini-powered coach. Built with Kotlin and Jetpack Compose (Material 3). All data is stored on the device.
+An Android app for tracking weight, food, water and strength training, with a Gemini-powered coach. Built with Kotlin and Jetpack Compose (Material 3). All data is stored on the device.
 
 ## Features
 
 - **Weight**: log daily weigh-ins and watch the trend.
 - **Food**: type what you ate in plain language. Gemini estimates calories, protein, carbs, fat, fiber, sugar and sodium for each item.
 - **Water**: log intake against a daily target. Optional reminders run between configurable start and end times at a set interval, with a one-tap "add water" action in the notification. Reminders are rescheduled after a reboot, an app update, or a time or timezone change.
+- **Lifts**: create your own exercises and log sets (weight × reps). Each exercise has charts of estimated 1-rep max, top weight and volume (or reps for bodyweight moves), and an overall strength score shows your progress across all exercises.
 - **Progress**: charts of weight, nutrition and water over selectable time ranges.
-- **Coach**: chat with an AI coach that sees your logged data and profile. It can remember facts you tell it.
+- **Coach**: chat with an AI coach that sees your logged data (including lifts) and profile. It can remember facts you tell it.
 - **Settings**: profile and targets (calories, protein, water), reminder schedule, Gemini model and API keys.
 
 ## Gemini API keys

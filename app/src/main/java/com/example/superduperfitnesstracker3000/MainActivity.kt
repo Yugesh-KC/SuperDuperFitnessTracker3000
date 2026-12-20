@@ -12,6 +12,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ShowChart
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.MonitorWeight
 import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.Settings
@@ -46,6 +47,7 @@ import com.example.superduperfitnesstracker3000.ui.AppViewModel
 import com.example.superduperfitnesstracker3000.ui.components.ApiKeyDialog
 import com.example.superduperfitnesstracker3000.ui.screens.CoachScreen
 import com.example.superduperfitnesstracker3000.ui.screens.FoodScreen
+import com.example.superduperfitnesstracker3000.ui.screens.LiftsScreen
 import com.example.superduperfitnesstracker3000.ui.screens.ProgressScreen
 import com.example.superduperfitnesstracker3000.ui.screens.SUGGEST_NEXT_MEAL
 import com.example.superduperfitnesstracker3000.ui.screens.SettingsScreen
@@ -83,6 +85,7 @@ private enum class Tab(val title: String, val icon: ImageVector, val accent: Col
     Weight("Weight", Icons.Filled.MonitorWeight, Accent.weight),
     Food("Food", Icons.Filled.Restaurant, Accent.calories),
     Water("Water", Icons.Filled.WaterDrop, Accent.water),
+    Lifts("Lifts", Icons.Filled.FitnessCenter, Accent.strength),
     Progress("Progress", Icons.AutoMirrored.Filled.ShowChart, Accent.weight),
     Coach("Coach", Icons.Filled.AutoAwesome, Accent.protein),
 }
@@ -100,6 +103,8 @@ fun FitnessApp(
     val weights by vm.weights.collectAsStateWithLifecycle()
     val foods by vm.foods.collectAsStateWithLifecycle()
     val water by vm.water.collectAsStateWithLifecycle()
+    val exercises by vm.exercises.collectAsStateWithLifecycle()
+    val sets by vm.sets.collectAsStateWithLifecycle()
     val chat by vm.chat.collectAsStateWithLifecycle()
     val memories by vm.memories.collectAsStateWithLifecycle()
     val calculating by vm.calculating.collectAsStateWithLifecycle()
@@ -227,6 +232,16 @@ fun FitnessApp(
                 onSaveTarget = { vm.saveProfile(settings.profile.copy(waterTargetMl = it)) },
                 onSaveReminders = vm::saveReminders,
                 onTestReminder = vm::testReminder,
+                contentPadding = padding,
+            )
+            Tab.Lifts -> LiftsScreen(
+                exercises = exercises,
+                sets = sets,
+                onAddExercise = vm::addExercise,
+                onRenameExercise = vm::renameExercise,
+                onDeleteExercise = vm::deleteExercise,
+                onAddSet = vm::addSet,
+                onDeleteSet = vm::deleteSet,
                 contentPadding = padding,
             )
             Tab.Progress -> ProgressScreen(

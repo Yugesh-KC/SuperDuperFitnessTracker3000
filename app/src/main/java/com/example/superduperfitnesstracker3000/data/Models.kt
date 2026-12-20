@@ -93,3 +93,16 @@ data class AppSettings(
         const val DEFAULT_MODEL = "gemini-2.5-flash"
     }
 }
+
+/** A named lift the user tracks (e.g. "Bench press"). */
+data class Exercise(val id: Long, val name: String, val createdAt: Long)
+
+/** One set of an exercise. [weightKg] is 0 for bodyweight movements. */
+data class ExerciseSet(
+    val id: Long,
+    val exerciseId: Long,
+    val date: LocalDate,
+    val weightKg: Double,
+    val reps: Int,
+    val createdAt: Long,
+)

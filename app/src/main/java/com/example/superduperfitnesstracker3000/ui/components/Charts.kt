@@ -134,6 +134,78 @@ fun WeightLineChart(
     }
 }
 
+/**
+ * Single-series line chart with dots, optional dashed baseline. [label] formats a value for the
+ * tap readout and the y axis. Tap to inspect a point.
+ */
+@Composable
+fun TrendLineChart(
+    points: List<ChartPoint>,
+    label: (Double) -> String,
+    modifier: Modifier = Modifier,
+    color: Color = MaterialTheme.colorScheme.primary,
+    baseline: Double? = null,
+    emptyText: String = "No data yet",
+) {
+    if (points.isEmpty()) {
+        EmptyHint(emptyText, modifier)
+        return
+    }
+    val measurer = rememberTextMeasurer()
+    val gridColor = MaterialTheme.colorScheme.outlineVariant
+    val labelColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val baselineColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f)
+    var selected by remember(points) { mutableStateOf<Int?>(null) }
+
+    val minX = points.first().date.toEpochDay().toFloat()
+    val maxX = points.last().date.toEpochDay().toFloat().let { if (it == minX) it + 1 else it }
+    val values = points.map { it.value } + listOfNotNull(baseline)
+    val pad = ((values.max() - values.min()) * 0.1).coerceAtLeast(1.0)
+    val minY = floor(values.min() - pad).coerceAtLeast(0.0)
+    val maxY = ceil(values.max() + pad)
+
+    Column(modifier) {
+        val sel = selected?.let { points.getOrNull(it) }
+        Text(
+            text = if (sel != null) "${sel.date.pretty()}: ${label(sel.value)}" else "Tap the chart to see a day",
+            style = MaterialTheme.typography.bodySmall,
+            color = labelColor,
+        )
+        Canvas(
+            Modifier
+                .fillMaxWidth()
+                .height(200.dp)
+                .pointerInput(points) {
+                    detectTapGestures { pos ->
+                        val plotW = size.width - LEFT_AXIS
+                        val x = (pos.x - LEFT_AXIS) / plotW * (maxX - minX) + minX
+                        selected = points.indices.minByOrNull { abs(points[it].date.toEpochDay() - x) }
+                    }
+                }
+        ) {
+            val plot = Size(size.width - LEFT_AXIS, size.height - BOTTOM_AXIS)
+            fun px(d: LocalDate) = LEFT_AXIS + (d.toEpochDay() - minX) / (maxX - minX) * plot.width
+            fun py(v: Double) = (plot.height - (v - minY) / (maxY - minY) * plot.height).toFloat()
+
+            drawYGrid(measurer, minY, maxY, 4, plot, gridColor, labelColor) { fmt0(it) }
+            drawXLabels(measurer, points.first().date, points.last().date, ::px, plot, labelColor)
+
+            baseline?.let {
+                drawLine(baselineColor, Offset(LEFT_AXIS, py(it)), Offset(size.width, py(it)), 2f,
+                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 10f)))
+            }
+            drawPolyline(points.map { Offset(px(it.date), py(it.value)) }, color, 5f)
+            points.forEach { drawCircle(color, 5f, Offset(px(it.date), py(it.value))) }
+
+            sel?.let {
+                val x = px(it.date)
+                drawLine(labelColor.copy(alpha = 0.6f), Offset(x, 0f), Offset(x, plot.height), 1.5f)
+                drawCircle(color, 9f, Offset(x, py(it.value)))
+            }
+        }
+    }
+}
+
 /** Bar chart with one bar per day (missing days left empty) and an optional dashed target line. */
 @Composable
 fun DailyBarChart(

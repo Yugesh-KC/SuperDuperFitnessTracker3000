@@ -8,7 +8,7 @@ import android.database.sqlite.SQLiteOpenHelper
 import java.time.LocalDate
 
 /** Plain SQLite storage. All calls are blocking; call from Dispatchers.IO. Use [FitnessDatabase.get]. */
-class FitnessDatabase private constructor(context: Context) : SQLiteOpenHelper(context, "fitness.db", null, 2) {
+class FitnessDatabase private constructor(context: Context) : SQLiteOpenHelper(context, "fitness.db", null, 3) {
 
     companion object {
         @Volatile private var instance: FitnessDatabase? = null
@@ -39,7 +39,7 @@ class FitnessDatabase private constructor(context: Context) : SQLiteOpenHelper(c
         db.execSQL(
             "CREATE TABLE chat (id INTEGER PRIMARY KEY AUTOINCREMENT, role TEXT NOT NULL, text TEXT NOT NULL, created_at INTEGER NOT NULL)"
         )
-        onUpgrade(db, 1, 2)
+        onUpgrade(db, 1, 3)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -48,6 +48,22 @@ class FitnessDatabase private constructor(context: Context) : SQLiteOpenHelper(c
             db.execSQL("CREATE TABLE water (id INTEGER PRIMARY KEY AUTOINCREMENT, date TEXT NOT NULL, ml INTEGER NOT NULL, created_at INTEGER NOT NULL)")
             db.execSQL("CREATE INDEX idx_water_date ON water(date)")
             db.execSQL("CREATE TABLE memory (id INTEGER PRIMARY KEY AUTOINCREMENT, text TEXT NOT NULL, created_at INTEGER NOT NULL)")
+        }
+        if (oldVersion < 3) {
+            db.execSQL("CREATE TABLE exercises (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE COLLATE NOCASE, created_at INTEGER NOT NULL)")
+            db.execSQL(
+                """
+                CREATE TABLE sets (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    exercise_id INTEGER NOT NULL,
+                    date TEXT NOT NULL,
+                    weight_kg REAL NOT NULL,
+                    reps INTEGER NOT NULL,
+                    created_at INTEGER NOT NULL
+                )
+                """.trimIndent()
+            )
+            db.execSQL("CREATE INDEX idx_sets_exercise ON sets(exercise_id, date)")
         }
     }
 
@@ -217,6 +233,64 @@ class FitnessDatabase private constructor(context: Context) : SQLiteOpenHelper(c
         readableDatabase.rawQuery("SELECT id, text, created_at FROM memory ORDER BY id", null).use { c ->
             buildList {
                 while (c.moveToNext()) add(CoachMemory(c.getLong(0), c.getString(1), c.getLong(2)))
+            }
+        }
+
+    // ---- Exercises ----
+
+    /** Returns the new id, or -1 if an exercise with that name (ignoring case) already exists. */
+    fun insertExercise(name: String): Long {
+        val values = ContentValues().apply {
+            put("name", name)
+            put("created_at", System.currentTimeMillis())
+        }
+        return writableDatabase.insertWithOnConflict("exercises", null, values, SQLiteDatabase.CONFLICT_IGNORE)
+    }
+
+    /** Returns false if another exercise already has that name. */
+    fun renameExercise(id: Long, name: String): Boolean {
+        val values = ContentValues().apply { put("name", name) }
+        return writableDatabase.updateWithOnConflict("exercises", values, "id = ?", arrayOf(id.toString()), SQLiteDatabase.CONFLICT_IGNORE) > 0
+    }
+
+    fun deleteExercise(id: Long) {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            db.delete("sets", "exercise_id = ?", arrayOf(id.toString()))
+            db.delete("exercises", "id = ?", arrayOf(id.toString()))
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    fun allExercises(): List<Exercise> =
+        readableDatabase.rawQuery("SELECT id, name, created_at FROM exercises ORDER BY name COLLATE NOCASE", null).use { c ->
+            buildList {
+                while (c.moveToNext()) add(Exercise(c.getLong(0), c.getString(1), c.getLong(2)))
+            }
+        }
+
+    fun insertSet(exerciseId: Long, date: LocalDate, weightKg: Double, reps: Int) {
+        val values = ContentValues().apply {
+            put("exercise_id", exerciseId)
+            put("date", date.toString())
+            put("weight_kg", weightKg)
+            put("reps", reps)
+            put("created_at", System.currentTimeMillis())
+        }
+        writableDatabase.insert("sets", null, values)
+    }
+
+    fun deleteSet(id: Long) {
+        writableDatabase.delete("sets", "id = ?", arrayOf(id.toString()))
+    }
+
+    fun allSets(): List<ExerciseSet> =
+        readableDatabase.rawQuery("SELECT id, exercise_id, date, weight_kg, reps, created_at FROM sets ORDER BY date, created_at", null).use { c ->
+            buildList {
+                while (c.moveToNext()) add(ExerciseSet(c.getLong(0), c.getLong(1), LocalDate.parse(c.getString(2)), c.getDouble(3), c.getInt(4), c.getLong(5)))
             }
         }
 

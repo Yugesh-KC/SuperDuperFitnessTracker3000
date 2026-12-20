@@ -4,6 +4,8 @@ import com.example.superduperfitnesstracker3000.data.AppSettings
 import com.example.superduperfitnesstracker3000.data.ChatMessage
 import com.example.superduperfitnesstracker3000.data.ChatRole
 import com.example.superduperfitnesstracker3000.data.CoachMemory
+import com.example.superduperfitnesstracker3000.data.Exercise
+import com.example.superduperfitnesstracker3000.data.ExerciseSet
 import com.example.superduperfitnesstracker3000.data.WaterEntry
 import com.example.superduperfitnesstracker3000.data.FoodEntry
 import com.example.superduperfitnesstracker3000.data.Nutrition
@@ -114,12 +116,14 @@ class FitnessAi(private val client: GeminiClient) {
         val foods: List<FoodEntry>,
         val water: List<WaterEntry>,
         val memories: List<CoachMemory>,
+        val exercises: List<Exercise> = emptyList(),
+        val sets: List<ExerciseSet> = emptyList(),
     )
 
     /**
      * A compact, token-cheap summary of the user's data: profile, remembered facts, weight trend,
      * weekly averages for the last 8 weeks, daily nutrition for the last 14 days, today's food, what's
-     * left of today's targets, and water intake.
+     * left of today's targets, water intake, and strength training.
      */
     fun buildContext(data: CoachData): String = buildString {
         val (settings, weights, foods, water, memories) = data
@@ -217,6 +221,26 @@ class FitnessAi(private val client: GeminiClient) {
         append("Water: $waterToday ml today (target ${p.effectiveWaterTargetMl} ml)")
         if (recentWater.isNotEmpty()) append("; previous 7 days average ${recentWater.average().toInt()} ml over ${recentWater.size} logged days")
         appendLine(".")
+
+        val setsByExercise = data.sets.groupBy { it.exerciseId }
+        val trained = data.exercises.filter { setsByExercise[it.id] != null }
+        if (trained.isNotEmpty()) {
+            appendLine()
+            appendLine("Strength training (per exercise: last 5 sessions, sets as weight x reps; e1RM = estimated 1-rep max):")
+            trained.forEach { ex ->
+                val sets = setsByExercise.getValue(ex.id)
+                val bw = Stats.isBodyweight(sets)
+                val sessions = Stats.liftSessions(sets)
+                appendLine("- ${ex.name} (${sessions.size} sessions${if (bw) ", bodyweight" else ""}):")
+                sessions.takeLast(5).forEach { s ->
+                    val detail = s.sets.joinToString(", ") { if (bw) "${it.reps}" else "${f1(it.weightKg)}x${it.reps}" }
+                    appendLine("  ${s.date}: $detail" + if (bw) " reps" else " (e1RM ${f1(s.bestE1rm)} kg)")
+                }
+            }
+            Stats.strengthIndex(data.sets).lastOrNull()?.let {
+                appendLine("Overall strength index: ${it.second.toInt()} (100 = first session of each exercise).")
+            }
+        }
     }
 
     private fun f1(v: Double) = String.format(Locale.US, "%.1f", v)
@@ -235,7 +259,8 @@ weight briefly in "assumption". Otherwise leave "assumption" empty.
 Return exactly one result per input id."""
 
         private const val COACH_PROMPT = """You are a friendly, knowledgeable fitness and nutrition coach inside a
-personal fitness-tracking app. The user logs their daily body weight, the food they eat and the water they drink.
+personal fitness-tracking app. The user logs their daily body weight, the food they eat, the water they drink
+and their strength-training sets.
 A summary of their data is included below; use it to give specific, personalised answers that reference
 their actual numbers. Daily weight fluctuates by 1-2 kg from water and food, so judge progress from
 weekly averages and trends, not single days. Be practical and concise (short paragraphs or bullet lists,

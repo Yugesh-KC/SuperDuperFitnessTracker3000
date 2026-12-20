@@ -23,7 +23,49 @@ data class WeeklySummary(
     val daysLogged: Int,
 )
 
+/** All sets of one exercise on one day. */
+data class LiftSession(val date: LocalDate, val sets: List<ExerciseSet>) {
+    val topWeight get() = sets.maxOf { it.weightKg }
+    val bestE1rm get() = sets.maxOf { Stats.e1rm(it.weightKg, it.reps) }
+    val bestReps get() = sets.maxOf { it.reps }
+    val volume get() = sets.sumOf { it.weightKg * it.reps }
+    val totalReps get() = sets.sumOf { it.reps }
+}
+
 object Stats {
+
+    /** Estimated one-rep max (Epley). */
+    fun e1rm(weightKg: Double, reps: Int): Double = if (reps <= 1) weightKg else weightKg * (1 + reps / 30.0)
+
+    /** Sessions (one per training day) for the given sets of a single exercise, oldest first. */
+    fun liftSessions(sets: List<ExerciseSet>): List<LiftSession> =
+        sets.groupBy { it.date }.map { (date, s) -> LiftSession(date, s) }.sortedBy { it.date }
+
+    /** Exercises where no set ever had added weight are tracked by reps instead of estimated 1RM. */
+    fun isBodyweight(sets: List<ExerciseSet>) = sets.all { it.weightKg == 0.0 }
+
+    /** The number progress is judged by: best estimated 1RM, or best reps for bodyweight exercises. */
+    fun sessionScore(session: LiftSession, bodyweight: Boolean): Double =
+        if (bodyweight) session.bestReps.toDouble() else session.bestE1rm
+
+    /**
+     * Overall strength index per training day: for every exercise trained on or before that day,
+     * its latest session score relative to its first session (first = 100), averaged across exercises.
+     */
+    fun strengthIndex(sets: List<ExerciseSet>): List<Pair<LocalDate, Double>> {
+        val perExercise = sets.groupBy { it.exerciseId }.values.map { s ->
+            val bw = isBodyweight(s)
+            liftSessions(s).map { it.date to sessionScore(it, bw) }
+        }.filter { it.first().second > 0 }
+        val dates = perExercise.flatMap { e -> e.map { it.first } }.distinct().sorted()
+        return dates.map { d ->
+            val ratios = perExercise.mapNotNull { e ->
+                val latest = e.lastOrNull { it.first <= d } ?: return@mapNotNull null
+                latest.second / e.first().second
+            }
+            d to ratios.average() * 100
+        }
+    }
 
     fun dailyNutrition(foods: List<FoodEntry>): List<DailyNutrition> =
         foods.groupBy { it.date }
