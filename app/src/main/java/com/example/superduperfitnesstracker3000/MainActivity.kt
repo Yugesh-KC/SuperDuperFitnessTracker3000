@@ -240,6 +240,7 @@ fun FitnessApp(
                 onAddExercise = vm::addExercise,
                 onRenameExercise = vm::renameExercise,
                 onDeleteExercise = vm::deleteExercise,
+                onSetTarget = vm::setExerciseTarget,
                 onAddSet = vm::addSet,
                 onDeleteSet = vm::deleteSet,
                 contentPadding = padding,

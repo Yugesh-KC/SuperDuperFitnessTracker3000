@@ -1,6 +1,7 @@
 package com.example.superduperfitnesstracker3000.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -8,10 +9,14 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -21,6 +26,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
@@ -30,6 +36,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -40,7 +47,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -49,6 +58,9 @@ import com.example.superduperfitnesstracker3000.data.Exercise
 import com.example.superduperfitnesstracker3000.data.ExerciseSet
 import com.example.superduperfitnesstracker3000.data.LiftSession
 import com.example.superduperfitnesstracker3000.data.Stats
+import com.example.superduperfitnesstracker3000.data.TargetPeriod
+import com.example.superduperfitnesstracker3000.data.TargetProgress
+import com.example.superduperfitnesstracker3000.data.TargetStatus
 import com.example.superduperfitnesstracker3000.ui.components.ChartPoint
 import com.example.superduperfitnesstracker3000.ui.components.DateNavigator
 import com.example.superduperfitnesstracker3000.ui.components.EmptyHint
@@ -70,6 +82,7 @@ fun LiftsScreen(
     onAddExercise: (String) -> Unit,
     onRenameExercise: (Long, String) -> Unit,
     onDeleteExercise: (Long) -> Unit,
+    onSetTarget: (Long, Int, TargetPeriod) -> Unit,
     onAddSet: (Long, LocalDate, Double, Int) -> Unit,
     onDeleteSet: (Long) -> Unit,
     contentPadding: PaddingValues,
@@ -85,6 +98,7 @@ fun LiftsScreen(
             onBack = { selectedId = null },
             onRename = { onRenameExercise(selected.id, it) },
             onDelete = { onDeleteExercise(selected.id); selectedId = null },
+            onSetTarget = { count, period -> onSetTarget(selected.id, count, period) },
             onAddSet = { date, kg, reps -> onAddSet(selected.id, date, kg, reps) },
             onDeleteSet = onDeleteSet,
             contentPadding = contentPadding,
@@ -108,6 +122,9 @@ private fun LiftsOverview(
     val weekStart = Stats.weekStart(today)
     val thisWeek = sets.filter { it.date >= weekStart }
     val setsByExercise = sets.groupBy { it.exerciseId }
+    val (withTarget, withoutTarget) = exercises
+        .map { it to Stats.targetProgress(it, setsByExercise[it.id].orEmpty(), today) }
+        .partition { it.second != null }
 
     LazyColumn(
         contentPadding = screenPadding(contentPadding),
@@ -145,7 +162,16 @@ private fun LiftsOverview(
 
         item {
             Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Exercises", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                Column(Modifier.weight(1f)) {
+                    Text("Exercises", style = MaterialTheme.typography.titleMedium)
+                    if (withTarget.isNotEmpty()) {
+                        Text(
+                            targetSummary(withTarget.map { it.second!! }),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
                 FilledTonalButton(onClick = { adding = true }) {
                     Icon(Icons.Filled.Add, contentDescription = null, Modifier.size(18.dp))
                     Spacer(Modifier.size(6.dp))
@@ -156,36 +182,22 @@ private fun LiftsOverview(
         if (exercises.isEmpty()) {
             item { EmptyHint("No exercises yet. Add one (e.g. “Bench press”) and start logging sets.") }
         }
-        items(exercises, key = { it.id }) { ex ->
-            val exSets = setsByExercise[ex.id].orEmpty()
-            val sessions = Stats.liftSessions(exSets)
-            val bw = Stats.isBodyweight(exSets)
-            Column {
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .clickable { onOpen(ex.id) }
-                        .padding(vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(ex.name, style = MaterialTheme.typography.bodyLarge)
-                        Text(
-                            sessions.lastOrNull()?.let { "Last: ${it.date.pretty()} · ${setsSummary(it, bw)}" } ?: "No sets yet",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    if (sessions.isNotEmpty()) {
-                        Text(
-                            if (bw) "${sessions.maxOf { it.bestReps }} reps" else "${fmt1(sessions.maxOf { it.bestE1rm })} kg",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = Accent.strength,
-                        )
-                    }
-                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
-                }
-                HorizontalDivider()
+        if (withTarget.isEmpty()) {
+            exerciseRows(withoutTarget, setsByExercise, onOpen)
+        } else {
+            // Exercises still to do this period come first, the ones at risk of being missed at the top.
+            val (done, left) = withTarget.partition { it.second!!.status == TargetStatus.DONE }
+            if (left.isNotEmpty()) {
+                item(key = "h-left") { GroupLabel("Left to do") }
+                exerciseRows(left.sortedBy { if (it.second!!.status == TargetStatus.BEHIND) 0 else 1 }, setsByExercise, onOpen)
+            }
+            if (done.isNotEmpty()) {
+                item(key = "h-done") { GroupLabel("Done") }
+                exerciseRows(done, setsByExercise, onOpen)
+            }
+            if (withoutTarget.isNotEmpty()) {
+                item(key = "h-none") { GroupLabel("No target") }
+                exerciseRows(withoutTarget, setsByExercise, onOpen)
             }
         }
     }
@@ -196,6 +208,101 @@ private fun LiftsOverview(
             adding = false
         }
     }
+}
+
+private fun LazyListScope.exerciseRows(
+    rows: List<Pair<Exercise, TargetProgress?>>,
+    setsByExercise: Map<Long, List<ExerciseSet>>,
+    onOpen: (Long) -> Unit,
+) {
+    items(rows, key = { it.first.id }) { (ex, progress) ->
+        val exSets = setsByExercise[ex.id].orEmpty()
+        val sessions = Stats.liftSessions(exSets)
+        val bw = Stats.isBodyweight(exSets)
+        Column {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clickable { onOpen(ex.id) }
+                    .padding(vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                // Status stripe: green = done, amber = to do, coral = behind; neutral when there is no target.
+                Spacer(
+                    Modifier
+                        .width(4.dp)
+                        .height(40.dp)
+                        .background(progress?.let { statusColor(it.status) } ?: MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(2.dp))
+                )
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(ex.name, style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        sessions.lastOrNull()?.let { "Last: ${it.date.pretty()} · ${setsSummary(it, bw)}" } ?: "No sets yet",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Column(horizontalAlignment = Alignment.End) {
+                    if (progress != null) StatusPill(progress)
+                    if (sessions.isNotEmpty()) {
+                        Text(
+                            if (bw) "${sessions.maxOf { it.bestReps }} reps" else "${fmt1(sessions.maxOf { it.bestE1rm })} kg",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = Accent.strength,
+                        )
+                    }
+                }
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
+            }
+            HorizontalDivider()
+        }
+    }
+}
+
+@Composable
+private fun GroupLabel(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = 4.dp),
+    )
+}
+
+private fun statusColor(status: TargetStatus): Color = when (status) {
+    TargetStatus.DONE -> Accent.targetDone
+    TargetStatus.TODO -> Accent.targetTodo
+    TargetStatus.BEHIND -> Accent.targetBehind
+}
+
+/** e.g. "2/3 this week" in the status colour. */
+@Composable
+private fun StatusPill(p: TargetProgress) {
+    val color = statusColor(p.status)
+    Surface(shape = RoundedCornerShape(50), color = color.copy(alpha = 0.16f)) {
+        Text(
+            "${if (p.status == TargetStatus.DONE) "✓ " else ""}${p.done}/${p.target} this ${p.period.label}",
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = color,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+        )
+    }
+}
+
+/** e.g. "2 left this week · 1 behind · 3 done". */
+private fun targetSummary(progress: List<TargetProgress>): String {
+    val left = progress.count { it.status != TargetStatus.DONE }
+    val behind = progress.count { it.status == TargetStatus.BEHIND }
+    val done = progress.size - left
+    val periods = progress.map { it.period }.distinct()
+    val scope = if (periods.size == 1) " this ${periods.single().label}" else ""
+    return buildList {
+        add(if (left == 0) "All done$scope" else "$left left$scope")
+        if (behind > 0) add("$behind behind")
+        if (done > 0 && left > 0) add("$done done")
+    }.joinToString(" · ")
 }
 
 private enum class LiftMetric(val title: String) {
@@ -209,6 +316,7 @@ private fun ExerciseDetail(
     onBack: () -> Unit,
     onRename: (String) -> Unit,
     onDelete: () -> Unit,
+    onSetTarget: (Int, TargetPeriod) -> Unit,
     onAddSet: (LocalDate, Double, Int) -> Unit,
     onDeleteSet: (Long) -> Unit,
     contentPadding: PaddingValues,
@@ -218,6 +326,7 @@ private fun ExerciseDetail(
     var repsInput by rememberSaveable(exercise.id) { mutableStateOf("") }
     var renaming by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
+    var editingTarget by remember { mutableStateOf(false) }
     val focus = LocalFocusManager.current
 
     val sessions = Stats.liftSessions(sets)
@@ -248,6 +357,34 @@ private fun ExerciseDetail(
                 Text(exercise.name, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
                 IconButton(onClick = { renaming = true }) { Icon(Icons.Filled.Edit, contentDescription = "Rename") }
                 IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Filled.Delete, contentDescription = "Delete exercise") }
+            }
+        }
+
+        item {
+            val progress = Stats.targetProgress(exercise, sets, LocalDate.now())
+            SectionCard(title = "Frequency") {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        if (progress == null) {
+                            Text("No target set", style = MaterialTheme.typography.bodyLarge)
+                            Text(
+                                "Set how often you want to do this, e.g. 2× per week.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        } else {
+                            Text("${progress.target}× per ${progress.period.label}", style = MaterialTheme.typography.bodyLarge)
+                            Text(
+                                if (progress.status == TargetStatus.DONE) "Done for this ${progress.period.label}"
+                                else "${progress.remaining} to go · ${progress.daysLeft} day${if (progress.daysLeft == 1) "" else "s"} left",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    if (progress != null) StatusPill(progress)
+                    TextButton(onClick = { editingTarget = true }) { Text(if (progress == null) "Set" else "Edit") }
+                }
             }
         }
 
@@ -366,6 +503,13 @@ private fun ExerciseDetail(
             renaming = false
         }
     }
+    if (editingTarget) {
+        TargetDialog(
+            exercise = exercise,
+            onDismiss = { editingTarget = false },
+            onSave = { count, period -> onSetTarget(count, period); editingTarget = false },
+        )
+    }
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
@@ -375,6 +519,49 @@ private fun ExerciseDetail(
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
         )
     }
+}
+
+/** Picks "N times per week/month"; saving with count 0 ("Remove") clears the target. */
+@Composable
+private fun TargetDialog(exercise: Exercise, onDismiss: () -> Unit, onSave: (Int, TargetPeriod) -> Unit) {
+    var period by remember { mutableStateOf(exercise.targetPeriod) }
+    var count by remember { mutableStateOf(if (exercise.hasTarget) exercise.targetCount else 2) }
+    fun maxFor(p: TargetPeriod) = if (p == TargetPeriod.WEEK) 7 else 31
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("How often?") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TargetPeriod.entries.forEach { p ->
+                        FilterChip(
+                            selected = p == period,
+                            onClick = { period = p; count = count.coerceAtMost(maxFor(p)) },
+                            label = { Text("Per ${p.label}") },
+                        )
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { count-- }, enabled = count > 1) { Icon(Icons.Filled.Remove, contentDescription = "Fewer") }
+                    Text("$count", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(horizontal = 8.dp))
+                    IconButton(onClick = { count++ }, enabled = count < maxFor(period)) { Icon(Icons.Filled.Add, contentDescription = "More") }
+                    Text("time${if (count == 1) "" else "s"} per ${period.label}", style = MaterialTheme.typography.bodyLarge)
+                }
+                Text(
+                    "Each day you log at least one set counts once.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        confirmButton = { TextButton(onClick = { onSave(count, period) }) { Text("Save") } },
+        dismissButton = {
+            Row {
+                if (exercise.hasTarget) TextButton(onClick = { onSave(0, period) }) { Text("Remove") }
+                TextButton(onClick = onDismiss) { Text("Cancel") }
+            }
+        },
+    )
 }
 
 @Composable

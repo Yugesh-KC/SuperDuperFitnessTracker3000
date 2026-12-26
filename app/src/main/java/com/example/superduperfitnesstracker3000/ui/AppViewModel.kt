@@ -15,6 +15,7 @@ import com.example.superduperfitnesstracker3000.data.FitnessDatabase
 import com.example.superduperfitnesstracker3000.data.FoodEntry
 import com.example.superduperfitnesstracker3000.data.ReminderSettings
 import com.example.superduperfitnesstracker3000.data.SettingsRepository
+import com.example.superduperfitnesstracker3000.data.TargetPeriod
 import com.example.superduperfitnesstracker3000.data.UserProfile
 import com.example.superduperfitnesstracker3000.data.WaterEntry
 import com.example.superduperfitnesstracker3000.data.WeightEntry
@@ -186,6 +187,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val n = name.trim()
         if (n.isEmpty()) return@io
         if (!db.renameExercise(id, n)) _messages.emit("“$n” already exists")
+        _exercises.value = db.allExercises()
+    }
+
+    /** [count] 0 removes the target. */
+    fun setExerciseTarget(id: Long, count: Int, period: TargetPeriod) = io {
+        db.setExerciseTarget(id, count.coerceIn(0, 31), period)
         _exercises.value = db.allExercises()
     }
 

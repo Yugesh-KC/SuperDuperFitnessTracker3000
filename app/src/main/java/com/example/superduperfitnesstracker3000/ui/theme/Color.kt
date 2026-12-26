@@ -17,4 +17,9 @@ object Accent {
     val protein = Violet
     val water = Ocean
     val strength = Amber
+
+    // Frequency target status on the Lifts tab.
+    val targetDone = Emerald
+    val targetTodo = Amber
+    val targetBehind = Coral
 }

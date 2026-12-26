@@ -8,7 +8,7 @@ import android.database.sqlite.SQLiteOpenHelper
 import java.time.LocalDate
 
 /** Plain SQLite storage. All calls are blocking; call from Dispatchers.IO. Use [FitnessDatabase.get]. */
-class FitnessDatabase private constructor(context: Context) : SQLiteOpenHelper(context, "fitness.db", null, 3) {
+class FitnessDatabase private constructor(context: Context) : SQLiteOpenHelper(context, "fitness.db", null, 4) {
 
     companion object {
         @Volatile private var instance: FitnessDatabase? = null
@@ -39,7 +39,7 @@ class FitnessDatabase private constructor(context: Context) : SQLiteOpenHelper(c
         db.execSQL(
             "CREATE TABLE chat (id INTEGER PRIMARY KEY AUTOINCREMENT, role TEXT NOT NULL, text TEXT NOT NULL, created_at INTEGER NOT NULL)"
         )
-        onUpgrade(db, 1, 3)
+        onUpgrade(db, 1, 4)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -64,6 +64,11 @@ class FitnessDatabase private constructor(context: Context) : SQLiteOpenHelper(c
                 """.trimIndent()
             )
             db.execSQL("CREATE INDEX idx_sets_exercise ON sets(exercise_id, date)")
+        }
+        if (oldVersion < 4) {
+            // How often the user wants to train each exercise: target_count sessions per target_period (0 = no target).
+            db.execSQL("ALTER TABLE exercises ADD COLUMN target_count INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE exercises ADD COLUMN target_period TEXT NOT NULL DEFAULT 'WEEK'")
         }
     }
 
@@ -253,6 +258,14 @@ class FitnessDatabase private constructor(context: Context) : SQLiteOpenHelper(c
         return writableDatabase.updateWithOnConflict("exercises", values, "id = ?", arrayOf(id.toString()), SQLiteDatabase.CONFLICT_IGNORE) > 0
     }
 
+    fun setExerciseTarget(id: Long, count: Int, period: TargetPeriod) {
+        val values = ContentValues().apply {
+            put("target_count", count)
+            put("target_period", period.name)
+        }
+        writableDatabase.update("exercises", values, "id = ?", arrayOf(id.toString()))
+    }
+
     fun deleteExercise(id: Long) {
         val db = writableDatabase
         db.beginTransaction()
@@ -266,9 +279,12 @@ class FitnessDatabase private constructor(context: Context) : SQLiteOpenHelper(c
     }
 
     fun allExercises(): List<Exercise> =
-        readableDatabase.rawQuery("SELECT id, name, created_at FROM exercises ORDER BY name COLLATE NOCASE", null).use { c ->
+        readableDatabase.rawQuery("SELECT id, name, created_at, target_count, target_period FROM exercises ORDER BY name COLLATE NOCASE", null).use { c ->
             buildList {
-                while (c.moveToNext()) add(Exercise(c.getLong(0), c.getString(1), c.getLong(2)))
+                while (c.moveToNext()) {
+                    val period = TargetPeriod.entries.firstOrNull { it.name == c.getString(4) } ?: TargetPeriod.WEEK
+                    add(Exercise(c.getLong(0), c.getString(1), c.getLong(2), c.getInt(3), period))
+                }
             }
         }
 

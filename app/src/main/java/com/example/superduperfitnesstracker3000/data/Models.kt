@@ -94,8 +94,18 @@ data class AppSettings(
     }
 }
 
-/** A named lift the user tracks (e.g. "Bench press"). */
-data class Exercise(val id: Long, val name: String, val createdAt: Long)
+/** A named lift the user tracks (e.g. "Bench press"), with an optional target of [targetCount] sessions per [targetPeriod]. */
+data class Exercise(
+    val id: Long,
+    val name: String,
+    val createdAt: Long,
+    val targetCount: Int = 0,
+    val targetPeriod: TargetPeriod = TargetPeriod.WEEK,
+) {
+    val hasTarget get() = targetCount > 0
+}
+
+enum class TargetPeriod(val label: String) { WEEK("week"), MONTH("month") }
 
 /** One set of an exercise. [weightKg] is 0 for bodyweight movements. */
 data class ExerciseSet(

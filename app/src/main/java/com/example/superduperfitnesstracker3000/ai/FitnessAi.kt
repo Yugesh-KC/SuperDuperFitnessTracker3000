@@ -231,7 +231,9 @@ class FitnessAi(private val client: GeminiClient) {
                 val sets = setsByExercise.getValue(ex.id)
                 val bw = Stats.isBodyweight(sets)
                 val sessions = Stats.liftSessions(sets)
-                appendLine("- ${ex.name} (${sessions.size} sessions${if (bw) ", bodyweight" else ""}):")
+                val target = Stats.targetProgress(ex, sets, LocalDate.now())
+                    ?.let { ", target ${it.target}x/${it.period.label}, ${it.done} done this ${it.period.label}" } ?: ""
+                appendLine("- ${ex.name} (${sessions.size} sessions${if (bw) ", bodyweight" else ""}$target):")
                 sessions.takeLast(5).forEach { s ->
                     val detail = s.sets.joinToString(", ") { if (bw) "${it.reps}" else "${f1(it.weightKg)}x${it.reps}" }
                     appendLine("  ${s.date}: $detail" + if (bw) " reps" else " (e1RM ${f1(s.bestE1rm)} kg)")

@@ -32,6 +32,33 @@ data class LiftSession(val date: LocalDate, val sets: List<ExerciseSet>) {
     val totalReps get() = sets.sumOf { it.reps }
 }
 
+enum class TargetStatus {
+    /** Target met for the current period. */
+    DONE,
+    /** Sessions still to do, with enough days left to spread them out. */
+    TODO,
+    /** Sessions left to do on (nearly) every remaining day of the period, or more than days remain. */
+    BEHIND,
+}
+
+/** Progress toward an exercise's frequency target in the period containing today. */
+data class TargetProgress(
+    val done: Int,
+    val target: Int,
+    val period: TargetPeriod,
+    /** Days left in the period, today included. */
+    val daysLeft: Int,
+    val trainedToday: Boolean,
+) {
+    val remaining get() = (target - done).coerceAtLeast(0)
+    val status get() = when {
+        remaining == 0 -> TargetStatus.DONE
+        // A day already trained can't hold another session, so it doesn't count as available.
+        remaining >= daysLeft - (if (trainedToday) 1 else 0) -> TargetStatus.BEHIND
+        else -> TargetStatus.TODO
+    }
+}
+
 object Stats {
 
     /** Estimated one-rep max (Epley). */
@@ -80,6 +107,30 @@ object Stats {
             .sortedBy { it.date }
 
     fun weekStart(date: LocalDate): LocalDate = date.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+
+    /** First day of the target period containing [date] (weeks start on Monday). */
+    fun periodStart(date: LocalDate, period: TargetPeriod): LocalDate = when (period) {
+        TargetPeriod.WEEK -> weekStart(date)
+        TargetPeriod.MONTH -> date.withDayOfMonth(1)
+    }
+
+    /** Progress toward [exercise]'s target this period, counting training days; null if it has no target. */
+    fun targetProgress(exercise: Exercise, sets: List<ExerciseSet>, today: LocalDate): TargetProgress? {
+        if (!exercise.hasTarget) return null
+        val start = periodStart(today, exercise.targetPeriod)
+        val end = when (exercise.targetPeriod) {
+            TargetPeriod.WEEK -> start.plusDays(6)
+            TargetPeriod.MONTH -> start.plusMonths(1).minusDays(1)
+        }
+        val days = sets.filter { it.exerciseId == exercise.id && it.date in start..end }.map { it.date }.toSet()
+        return TargetProgress(
+            done = days.size,
+            target = exercise.targetCount,
+            period = exercise.targetPeriod,
+            daysLeft = (end.toEpochDay() - today.toEpochDay() + 1).toInt(),
+            trainedToday = today in days,
+        )
+    }
 
     /** Weekly (Monday-start) averages, newest week first. Only days with calculated food count toward intake averages. */
     fun weeklySummaries(weights: List<WeightEntry>, foods: List<FoodEntry>): List<WeeklySummary> {
